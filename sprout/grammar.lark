@@ -1,0 +1,84 @@
+// ===== Sprout grammar =====
+
+// --- Program structure ---
+start: _NL? [header] statement*
+
+header: "garden" STRING _NL
+
+?statement: (assignment | step | turn | plant | harvest | say
+            | repeat_loop | until_loop | if_stmt) _NL
+
+// --- Simple statements ---
+assignment: NAME "<-" expr
+step: "step" [expr]
+turn: "turn" direction
+!direction: "left" | "right" | "around"
+plant: "plant"
+harvest: "harvest"
+say: "say" expr
+
+// --- Compound statements ---
+repeat_loop: "repeat" expr "times" block
+until_loop: "until" expr block
+if_stmt: "if" expr "then" _NL body ["otherwise" _NL body] "end"
+block: "do" _NL body "end"
+body: statement*
+
+// --- Expressions (lowest precedence first) ---
+?expr: or_expr
+
+?or_expr: and_expr
+        | or_expr "or" and_expr      -> or_op
+
+?and_expr: not_expr
+         | and_expr "and" not_expr   -> and_op
+
+?not_expr: "not" not_expr            -> not_op
+         | comparison
+
+?comparison: sum
+           | sum "=" sum             -> eq
+           | sum "!=" sum            -> ne
+           | sum "<" sum             -> lt
+           | sum ">" sum             -> gt
+           | sum "<=" sum            -> le
+           | sum ">=" sum            -> ge
+
+?sum: product
+    | sum "+" product                -> add
+    | sum "-" product                -> sub
+
+?product: unary
+        | product "*" unary          -> mul
+        | product "/" unary          -> div
+        | product "%" unary          -> mod
+
+?unary: "-" unary                    -> neg
+      | atom
+
+?atom: NUMBER                        -> number
+     | "yes"                         -> yes
+     | "no"                          -> no
+     | sensor
+     | NAME                          -> var
+     | "(" expr ")"
+
+sensor: WALL                         -> wall
+      | CARROT                       -> carrot
+      | EDGE                         -> edge
+      | "basket"                     -> basket
+      | "energy"                     -> energy
+
+// --- Tokens ---
+// The question-mark sensors get priority 2, so "wall?" is not read as the name "wall" + "?"
+WALL.2: "wall?"
+CARROT.2: "carrot?"
+EDGE.2: "edge?"
+NAME: /[a-zA-Z_][a-zA-Z0-9_]*/
+NUMBER: /[0-9]+/
+STRING: /"[^"\n]*"/
+
+// End of line; comments (# ...) and empty lines are swallowed by it
+_NL: /(\r?\n[\t ]*|#[^\n]*)+/
+
+%ignore /[\t ]+/

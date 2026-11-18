@@ -1,0 +1,20 @@
+garden "First harvest"
+
+seeds <- 5
+
+repeat 4 times do
+    step 3
+    turn right
+end
+
+until wall? do
+    if carrot? then
+        harvest
+    otherwise
+        plant
+        seeds <- seeds - 1
+    end
+    step
+end
+
+say basket
