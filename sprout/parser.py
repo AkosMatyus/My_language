@@ -25,6 +25,15 @@ def parse(source):
     return _parser.parse(source)
 
 
+def tokenize(source):
+    """
+    Only the lexer: return the list of tokens (for showing them in the GUI).
+    """
+    if not source.endswith("\n"):
+        source += "\n"
+    return list(_parser.lex(source))
+
+
 if __name__ == "__main__":
     # Usage: python -m sprout.parser examples/square.sprout
     text = Path(sys.argv[1]).read_text(encoding="utf-8")
