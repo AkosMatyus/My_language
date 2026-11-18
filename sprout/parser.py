@@ -78,8 +78,11 @@ def convert_error(error):
             found = token_name(token.type)
         else:
             found = repr(str(token))
-        message = f'expected {expected_text(error.expected)}, found {found}'
-        if set(error.expected) == {'__ANON_0'}:          # only '<-' would fit
+        # 'accepts' is the exact list of tokens that would fit here
+        # ('expected' can contain a few extra ones because of how LALR works)
+        expected = error.accepts or error.expected
+        message = f'expected {expected_text(expected)}, found {found}'
+        if set(expected) == {'__ANON_0'}:                # only '<-' would fit
             message += ' (if this should be a command, check its spelling)'
         return SproutError('Syntax error', message, error.line, error.column)
 
