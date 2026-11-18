@@ -1,0 +1,5 @@
+# walk around a 4x4 square
+repeat 4 times do
+    step 3
+    turn right
+end

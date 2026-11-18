@@ -1,0 +1,10 @@
+garden "Harvest a row"
+
+until wall? do
+    if carrot? then
+        harvest
+    end
+    step
+end
+
+say basket
