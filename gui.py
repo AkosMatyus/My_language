@@ -8,6 +8,9 @@ from sprout.codegen import CodeGenerator
 from sprout.parser import parse, tokenize
 from sprout.world import LEVELS, World
 
+from sprout.checker import check
+from sprout.errors import SproutError
+
 EXAMPLES_DIR = Path(__file__).parent / 'examples'
 
 CELL = 52          # size of one cell in pixels
@@ -152,14 +155,17 @@ class SproutApp:
             self.write(tab, '')
         source = self.editor.get('1.0', 'end-1c')
 
-        # 1-4. Compile: tokens -> parse tree -> AST -> Python
+        # 1-4. Compile: tokens -> parse tree -> AST -> check -> Python
         try:
             tokens = tokenize(source)
             tree = parse(source)
             program = AstBuilder().transform(tree)
-            python_code = CodeGenerator().generate(program)
-        except Exception as error:
-            self.show_compile_error(error)
+            check(program)
+            generator = CodeGenerator()
+            python_code = generator.generate(program)
+        except SproutError as error:
+            self.show_error(error)
+            self.show_level()
             return
 
         self.write('Tokens', '\n'.join(f'{t.line:>3}:{t.column:<4} {t.type:<10} {t.value!r}' for t in tokens))
@@ -169,7 +175,7 @@ class SproutApp:
 
         # 5. Run it in a new world
         self.world = World(LEVELS[self.level_box.get()])
-        self.world.run(python_code)
+        self.world.run(python_code, generator.line_map)
 
         # 6. Replay what happened
         self.frames = self.world.history
@@ -177,14 +183,15 @@ class SproutApp:
         self.tabs.select(0)
         self.next_frame()
 
-    def show_compile_error(self, error):
-        line = getattr(error, 'line', None)
-        if line:
-            self.editor.tag_add('error_line', f'{line}.0', f'{line}.end')
-        message = str(error).strip().splitlines()[0]
-        self.write('Log', 'Compile error: ' + message + '\n', 'error')
+    def show_error(self, error):
+        """
+        Write the error to the log and mark its line in the editor.
+        """
+        if error.line:
+            self.editor.tag_add('error_line', f'{error.line}.0', f'{error.line}.end')
+            self.editor.see(f'{error.line}.0')
+        self.write('Log', str(error) + '\n', 'error', append=True)
         self.tabs.select(0)
-        self.show_level()
 
     def next_frame(self):
         frame = self.frames[self.frame_index]
@@ -192,7 +199,7 @@ class SproutApp:
         if frame['action'] == 'say':
             self.write('Log', 'say: ' + frame['message'] + '\n', append=True)
         elif frame['action'] == 'error':
-            self.write('Log', 'Runtime error: ' + frame['message'] + '\n', 'error', append=True)
+            self.show_error(self.world.error)
 
         self.frame_index += 1
         if self.frame_index < len(self.frames):

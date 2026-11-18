@@ -1,7 +1,10 @@
 import sys
 from pathlib import Path
 
-from sprout.codegen import compile_source
+from sprout.ast_builder import build_ast
+from sprout.checker import check
+from sprout.codegen import CodeGenerator
+from sprout.errors import SproutError
 
 # ===== Settings =====
 
@@ -113,12 +116,12 @@ class World:
             raise SproutRuntimeError('step count cannot be negative')
         for _ in range(count):
             if self.energy <= 0:
-                raise SproutRuntimeError('Out of energy!')
+                raise SproutRuntimeError('out of energy')
             nx, ny = self.front()
             if not self.inside(nx, ny):
-                raise SproutRuntimeError('The robot cannot leave the garden')
+                raise SproutRuntimeError('the robot cannot leave the garden')
             if (nx, ny) in self.wall_cells:
-                raise SproutRuntimeError('The robot bumped into a wall')
+                raise SproutRuntimeError('the robot bumped into a wall')
             self.x, self.y = nx, ny
             self.energy -= 1
             self.record('step')
@@ -151,7 +154,7 @@ class World:
     def do_tick(self):
         self.ticks += 1
         if self.ticks > MAX_TICKS:
-            raise SproutRuntimeError('Too many loop rounds - is this an endless loop?')
+            raise SproutRuntimeError('too many loop rounds - is this an endless loop?')
 
     # ----- Sensors -----
 
@@ -192,22 +195,25 @@ class World:
             '__builtins__': {'range': range},   # nothing else from Python is reachable
         }
 
-    def run(self, python_code):
+    def run(self, python_code, line_map=None):
         """
         Run the compiled program. Returns True if it finished without an error.
+        line_map tells which Sprout line each Python line came from.
         """
         try:
-            exec(python_code, self.functions())
+            exec(compile(python_code, '<sprout>', 'exec'), self.functions())
+            return True
         except SproutRuntimeError as e:
-            self.error = str(e)
-        except ZeroDivisionError:
-            self.error = 'Division by zero'
+            error, message = e, str(e)
+        except ZeroDivisionError as e:
+            error, message = e, 'division by zero'
         except NameError as e:
             name = getattr(e, 'name', None) or '?'
-            self.error = f"Unknown variable '{name.removeprefix('v_')}'"
-        if self.error is not None:
-            self.record('error', self.error)
-        return self.error is None
+            error, message = e, f"unknown variable '{name.removeprefix('v_')}'"
+
+        self.error = SproutError('Runtime error', message, sprout_line(error, line_map))
+        self.record('error', str(self.error))
+        return False
 
     # ----- Text picture of the garden -----
 
@@ -228,12 +234,33 @@ class World:
         return '\n'.join(lines)
 
 
+def sprout_line(error, line_map):
+    """
+    Find the Sprout line where a runtime error happened: take the last
+    line of the compiled program in the traceback and look it up in line_map.
+    """
+    python_line = None
+    tb = error.__traceback__
+    while tb is not None:
+        if tb.tb_frame.f_code.co_filename == '<sprout>':
+            python_line = tb.tb_lineno
+        tb = tb.tb_next
+    if python_line is None or not line_map or python_line > len(line_map):
+        return None
+    return line_map[python_line - 1] or None
+
+
 def run_source(source, level='field'):
     """
     Sprout source code -> compile -> run in a new world. Returns the world.
+    Compile errors are raised as SproutError, runtime errors end up in world.error.
     """
+    program = build_ast(source)
+    check(program)
+    generator = CodeGenerator()
+    python_code = generator.generate(program)
     world = World(LEVELS[level])
-    world.run(compile_source(source))
+    world.run(python_code, generator.line_map)
     return world
 
 
@@ -241,7 +268,11 @@ if __name__ == "__main__":
     # Usage: python -m sprout.world examples/first_harvest.sprout [level]
     text = Path(sys.argv[1]).read_text(encoding="utf-8")
     level = sys.argv[2] if len(sys.argv) > 2 else 'field'
-    world = run_source(text, level)
+    try:
+        world = run_source(text, level)
+    except SproutError as error:
+        print(error)
+        sys.exit(1)
 
     print('Start:')
     print(World(LEVELS[level]).render())
@@ -253,4 +284,4 @@ if __name__ == "__main__":
     print(world.render())
     print(f'energy: {world.energy}   basket: {world.basket}   actions: {len(world.history) - 1}')
     if world.error:
-        print('ERROR:', world.error)
+        print(world.error)

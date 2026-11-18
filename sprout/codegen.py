@@ -4,6 +4,8 @@ from pathlib import Path
 from sprout import ast_nodes as ast
 from sprout.ast_builder import build_ast
 
+from sprout.checker import check
+
 # Sprout operator -> Python operator (only the ones that are written differently)
 PYTHON_OPERATORS = {
     '=': '==',     # Sprout uses = for comparison, Python uses ==
@@ -30,12 +32,15 @@ class CodeGenerator:
     def __init__(self):
         self.lines = []
         self.indent = 0
+        self.line_map = []         # line_map[i] = Sprout line of Python line i + 1
+        self.current_line = 0      # Sprout line of the statement being compiled
 
     def emit(self, text):
         """
         Add one line of Python code with the current indentation.
         """
         self.lines.append('    ' * self.indent + text)
+        self.line_map.append(self.current_line)
 
     # ----- Program -----
 
@@ -50,6 +55,7 @@ class CodeGenerator:
 
     def statements(self, body):
         for node in body:
+            self.current_line = node.line
             method = getattr(self, 'stmt_' + type(node).__name__)
             method(node)
 
@@ -134,6 +140,7 @@ def compile_source(source):
     Sprout source code -> Python source code.
     """
     program = build_ast(source)
+    check(program)
     return CodeGenerator().generate(program)
 
 
