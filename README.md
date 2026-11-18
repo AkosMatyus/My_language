@@ -90,3 +90,38 @@ say basket
 | `until wall? do ... end`             | `while not wall():`         |
 | `if carrot? then ... otherwise ... end` | `if carrot(): ... else: ...` |
 | `say basket`                         | `say(basket())`             |
+
+
+## Running
+
+```
+pip install -r requirements.txt
+python gui.py                                            # editor + garden
+python -m sprout.world examples/first_harvest.sprout     # run in the terminal
+python -m sprout.parser examples/square.sprout           # parse tree
+python -m sprout.ast_builder examples/square.sprout      # AST
+python -m sprout.codegen examples/square.sprout          # generated Python
+python -m tests.run_tests                                # 40 tests -> tests/REPORT.md
+```
+
+## How it works
+
+source code → tokens (lexer) → parse tree (LALR parser, Lark) → AST → semantic check → Python code → run in the simulated garden
+
+| File                   | Role                                           |
+|------------------------|------------------------------------------------|
+| `sprout/grammar.lark`  | tokens and grammar rules                       |
+| `sprout/parser.py`     | builds the LALR parser, readable syntax errors |
+| `sprout/ast_nodes.py`  | AST node classes                               |
+| `sprout/ast_builder.py`| parse tree → AST (Lark Transformer)            |
+| `sprout/checker.py`    | semantic check (variables need a value first)  |
+| `sprout/codegen.py`    | AST → Python code                              |
+| `sprout/world.py`      | the garden: runs the compiled program          |
+| `sprout/errors.py`     | one error class for all error kinds            |
+| `gui.py`               | editor, garden view and the compilation steps  |
+| `tests/`               | 40 test cases and the test runner              |
+
+## Errors
+
+Every error has a category and a position:
+`Lexical error`, `Syntax error`, `Semantic error` (with line and column) and `Runtime error` (with line).
